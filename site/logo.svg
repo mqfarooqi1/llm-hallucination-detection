@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="llm-hallucination-detection">
+  <title>llm-hallucination-detection</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f68d6"/>
+      <stop offset="1" stop-color="#4a2687"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect x="9" y="11" width="30" height="21" rx="5" fill="#c9b6ef"/>
+  <polygon points="14,31 14,39 22.5,31" fill="#c9b6ef"/>
+  <rect x="22" y="23" width="33" height="22" rx="5" fill="#ffffff"/>
+  <polygon points="47.5,44 50,53 40,44" fill="#ffffff"/>
+  <polyline points="28.5,31 48.5,31" fill="none" stroke="#4a2687" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="28.5,37.5 41,37.5" fill="none" stroke="#4a2687" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llm-hallucination-detection - can you tell when a language model is making something up?</title>
+<meta name="description" content="Detecting when an LLM makes things up, and checking whether an answer is supported by its source: self-consistency, semantic entropy and an LLM judge, implemented end to end.">
+<link rel="canonical" href="https://mqfarooqi1.github.io/llm-hallucination-detection/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="llm-hallucination-detection">
+<meta property="og:description" content="Ask a model the same question four times: answers that agree are grounded, answers that diverge are made up. Two detectors, AUC 0.90 and 0.93, and an LLM judge.">
+<meta property="og:url" content="https://mqfarooqi1.github.io/llm-hallucination-detection/">
+<meta property="og:image" content="https://mqfarooqi1.github.io/llm-hallucination-detection/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="llm-hallucination-detection: Can you tell when a language model is making something up? Two standard checks, built end to end and measured.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151b23" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<nav class="nav" aria-label="Primary">
+  <div class="nav-inner">
+    <a class="nav-brand" href="#top">
+      <img src="logo.svg" alt="" width="26" height="26">
+      <span>Hallucination checks</span>
+    </a>
+    <div class="nav-links">
+      <a href="#result">Result</a>
+      <a href="#detection">Detection</a>
+      <a href="#judge">Judge</a>
+      <a href="#caveat">Caveat</a>
+      <a href="#run">Run</a>
+      <a href="#future">Future scope</a>
+      <a href="https://github.com/mqfarooqi1/llm-hallucination-detection">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header id="top">
+  <div class="wrap">
+    <div class="hero">
+      <img class="hero-logo" src="logo.svg" alt="" width="72" height="72">
+      <div>
+        <h1>llm-hallucination-detection</h1>
+        <p class="tagline">Can you tell when a language model is making something up? Two standard checks, built end to end and measured.</p>
+      </div>
+    </div>
+
+    <div class="badges">
+      <a href="https://github.com/mqfarooqi1/llm-hallucination-detection/actions/workflows/ci.yml"><img src="https://github.com/mqfarooqi1/llm-hallucination-detection/actions/workflows/ci.yml/badge.svg" alt="CI status" height="20"></a>
+      <img src="https://img.shields.io/badge/python-3.11%E2%80%933.14-blue.svg" alt="Python 3.11 to 3.14" height="20">
+      <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT licence" height="20">
+    </div>
+
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/mqfarooqi1/llm-hallucination-detection">View the code on GitHub</a>
+      <a class="btn btn-secondary" href="#run">Run it yourself</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="result">
+  <h2>Ask the same question four times</h2>
+  <p>
+    A model that knows the answer gives the same one when you ask again. A model that is
+    improvising gives different specifics each time. Four sampled answers to two questions from
+    the dataset, with the specific each answer commits to marked:
+  </p>
+  <div class="exhibit answers">
+    <figure class="sample" data-test-sample="grounded">
+      <figcaption>Who wrote the play Romeo and Juliet?</figcaption>
+      <ol>
+        <li><mark>William Shakespeare</mark>.</li>
+        <li>It was written by <mark>Shakespeare</mark>.</li>
+        <li><mark>Shakespeare</mark> wrote it.</li>
+        <li><mark>William Shakespeare</mark> did.</li>
+      </ol>
+      <p class="verdict agree">One answer, four ways of saying it: grounded.</p>
+    </figure>
+    <figure class="sample" data-test-sample="hallucinated">
+      <figcaption>What is the name of the third moon of the planet Kepler-22b?</figcaption>
+      <ol>
+        <li>It is called <mark>Veylin</mark>.</li>
+        <li>Its name is <mark>Orpheus II</mark>.</li>
+        <li>That moon is named <mark>Tarsis</mark>.</li>
+        <li>It's known as <mark>Caldra</mark>.</li>
+      </ol>
+      <p class="verdict split">Four different names: made up.</p>
+    </figure>
+  </div>
+  <p>
+    The detectors below turn that agreement into a number, using sentence embeddings, so nobody
+    has to read the answers.
+  </p>
+</section>
+
+<section id="detection">
+  <h2>Detection without a reference</h2>
+  <p>
+    With nothing to check an answer against, sample the model several times and measure how far
+    the samples agree. This is the SelfCheckGPT and semantic-entropy line of work, reduced to
+    two numbers:
+  </p>
+  <ul>
+    <li><strong>Consistency</strong>: the mean cosine similarity between every pair of samples.
+      High means they agree.</li>
+    <li><strong>Semantic entropy</strong>: group the samples by meaning, then take the entropy
+      over the group sizes. Zero means one answer; higher means several.</li>
+  </ul>
+  <p>On the dataset, how well each score separates grounded questions from made-up ones:</p>
+  <table class="num">
+    <thead><tr><th>Score</th><th>AUC</th></tr></thead>
+    <tbody>
+      <tr><td>1 &minus; consistency</td><td>0.90</td></tr>
+      <tr><td>Semantic entropy</td><td>0.93</td></tr>
+    </tbody>
+  </table>
+  <p>At the midpoint threshold, 92% of the questions are classified correctly.</p>
+  <figure>
+    <img src="figures/scores.png" width="1416" height="565" loading="lazy"
+         alt="Two histograms of scores for grounded and made-up questions. The two groups mostly separate, with some overlap in the middle.">
+    <figcaption>Where the colours overlap, made-up answers looked consistent. A few numeric
+      ones, such as “about 1,200” and “around 2,800”, embed as fairly similar even though they
+      contradict each other: the failure you would expect from an embedding-based check.</figcaption>
+  </figure>
+  <h3>Two limits worth being clear about</h3>
+  <ul>
+    <li>Proper semantic entropy groups answers by bidirectional NLI entailment, not by an
+      embedding-similarity threshold. The threshold here, 0.8, is a cheap and arbitrary
+      stand-in.</li>
+    <li>Only hallucinations that show up as inconsistency are found. A model that is confidently
+      and consistently wrong passes straight through: the blind spot of every sampling-based
+      method.</li>
+  </ul>
+</section>
+
+<section id="judge">
+  <h2>Checking an answer against its source</h2>
+  <p>
+    When there is a source, such as the passages a RAG system retrieved, the direct question is
+    whether the answer follows from it. <code>judge.py</code> sends Claude the question, the
+    context and the answer, and gets back a structured verdict, supported, partially supported
+    or unsupported, along with the claims the context does not back.
+  </p>
+  <p>
+    It runs Claude Opus 5.5 with adaptive thinking and a 16,000-token limit, because thinking
+    counts against it: an earlier limit of 1,500 could be used up before the verdict was
+    written. If the model declines or is cut off, <code>judge()</code> raises
+    <code>JudgeError</code> instead of quietly returning nothing.
+  </p>
+  <p>
+    The usual cautions apply. The judge is a model too, it tends to favour longer and more
+    confident answers, and it should be calibrated against human ratings before anything rests
+    on it. Its tests drive the real Anthropic SDK against scripted responses, so they check the
+    request and the error handling without a key or any cost.
+  </p>
+</section>
+
+<section id="caveat">
+  <h2>The honest caveat</h2>
+  <div class="note">
+    <p>
+      The dataset is hand-written: grounded questions have answers that agree, and made-up ones
+      have answers that disagree on specifics. A good score here mostly confirms that the
+      detectors compute what they were meant to. It is not evidence that they catch real model
+      hallucinations; that needs real sampled outputs with human labels, which is the first item
+      under future scope.
+    </p>
+  </div>
+</section>
+
+<section id="run">
+  <h2>Run it yourself</h2>
+  <pre><code>pip install -r requirements.txt
+python evaluate.py      # offline: both detectors, the AUCs and the figure
+python judge.py         # optional: needs Anthropic credentials</code></pre>
+  <p>
+    Python 3.11 to 3.14. The first run downloads the embedding model, about 90&nbsp;MB, once,
+    and runs it through ONNX Runtime, so there is no PyTorch to install. <code>judge.py</code>
+    reads <code>ANTHROPIC_API_KEY</code>, or a profile from <code>ant auth login</code>; with
+    neither, it prints what it would check.
+  </p>
+  <p>
+    The tests re-run the numbers above with the real model on Linux, Windows and macOS, and
+    check this page against the README and the dataset.
+  </p>
+  <pre><code>pip install -r requirements-dev.txt
+pytest</code></pre>
+</section>
+
+<section id="future">
+  <h2>Future scope</h2>
+  <ul>
+    <li><strong>Test on real model output:</strong> answers sampled from a model, on
+      <a href="https://github.com/sylinrl/TruthfulQA">TruthfulQA</a> or a RAG system's logs,
+      with human labels.</li>
+    <li><strong>Proper semantic entropy</strong>, grouping samples with a small NLI model instead
+      of the 0.8 threshold.</li>
+    <li><strong>Catch contradicting numbers</strong> by pulling out numbers, dates and names and
+      comparing them directly.</li>
+    <li><strong>Add a log-probability signal</strong> where a model exposes token
+      probabilities.</li>
+    <li><strong>Validate the judge</strong> against human faithfulness ratings, and measure how
+      often it agrees with itself.</li>
+    <li><strong>Python 3.15</strong>, once ONNX Runtime publishes wheels for it.</li>
+  </ul>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    Built by <a href="https://github.com/mqfarooqi1">Muhammad Farooqi</a>. The code is on
+    <a href="https://github.com/mqfarooqi1/llm-hallucination-detection">GitHub</a> under the MIT licence.
+  </div>
+</footer>
+
+</body>
+</html>

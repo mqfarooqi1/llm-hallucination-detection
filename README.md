@@ -4,6 +4,8 @@
 ![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue.svg)
 ![MIT licence](https://img.shields.io/badge/License-MIT-blue.svg)
 
+**Website:** [mqfarooqi1.github.io/llm-hallucination-detection](https://mqfarooqi1.github.io/llm-hallucination-detection/)
+
 A weekend poke at two practical questions about LLM outputs: *can you tell when a
 model is making something up*, and *can you check whether an answer is actually
 supported by the source it was given*. Neither is solved here — this is me
