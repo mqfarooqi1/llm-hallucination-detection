@@ -12,19 +12,20 @@ Honest reading of the result: the dataset is hand-written so that grounded items
 have agreeing answers and hallucinated items have disagreeing ones. So a high AUC
 here mostly confirms the metric measures what I intended and cleanly separates
 consistent from divergent answer sets -- not that it would catch hallucinations
-from a real model. For that you'd run it on actual sampled outputs (e.g. on
-TruthfulQA-style prompts) with human labels. This is the scaffolding for that.
+from a real model. Use --wikibio to benchmark on sampled GPT-3 passages with
+human annotations on each main generation.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-from detectors import consistency_score, semantic_entropy
+from detectors import sample_scores
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data" / "samples.json"
@@ -35,16 +36,42 @@ def load_items(path: Path = DATA) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["items"]
 
 
-def run(items: list[dict] | None = None) -> dict:
-    """Score every item with both signals. No printing, no files."""
-    items = load_items() if items is None else items
+def wikibio_items(rows: list[dict]) -> list[dict]:
+    """Map the official SelfCheckGPT v3 JSON to passage-level evaluation items."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected a non-empty list of SelfCheckGPT passages")
+    items = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Expected a JSON object for each SelfCheckGPT passage")
+        passage_id = row.get("wiki_bio_test_idx", "unknown")
+        samples = row.get("gpt3_text_samples")
+        if (not isinstance(samples, list) or len(samples) < 2
+                or any(not isinstance(sample, str) or not sample.strip() for sample in samples)):
+            raise ValueError(f"Passage {passage_id}: expected at least two non-empty samples")
+        annotations = row.get("annotation")
+        sentences = row.get("gpt3_sentences")
+        valid = ("accurate", "minor_inaccurate", "major_inaccurate")
+        if (not isinstance(annotations, list) or not annotations
+                or not isinstance(sentences, list) or len(annotations) != len(sentences)
+                or any(annotation not in valid for annotation in annotations)):
+            raise ValueError(f"Passage {passage_id}: invalid sentence annotation")
+        items.append({
+            "label": "hallucinated" if any(label != "accurate" for label in annotations)
+            else "grounded",
+            "samples": samples,
+        })
+    if len({item["label"] for item in items}) < 2:
+        raise ValueError("ROC AUC needs both fully accurate and inaccurate passages")
+    return items
+
+
+def rank_items(items: list[dict]) -> dict:
+    """Score repeated samples and report rank metrics without fitting a threshold."""
     y = np.array([1 if it["label"] == "hallucinated" else 0 for it in items])
-    consistency = np.array([consistency_score(it["samples"]) for it in items])
-    entropy = np.array([semantic_entropy(it["samples"]) for it in items])
+    consistency, entropy = np.array([sample_scores(it["samples"]) for it in items]).T
     hall_score = 1.0 - consistency  # higher = more likely hallucinated
 
-    # A simple, interpretable threshold: midpoint between the class means.
-    thr = (hall_score[y == 1].mean() + hall_score[y == 0].mean()) / 2
     return {
         "items": items,
         "y": y,
@@ -52,9 +79,18 @@ def run(items: list[dict] | None = None) -> dict:
         "entropy": entropy,
         "auc_consistency": float(roc_auc_score(y, hall_score)),
         "auc_entropy": float(roc_auc_score(y, entropy)),
-        "threshold": float(thr),
-        "accuracy": float(((hall_score >= thr).astype(int) == y).mean()),
+        "auc_constant": float(roc_auc_score(y, np.zeros(len(y)))),
     }
+
+
+def run(items: list[dict] | None = None) -> dict:
+    """Score the toy items and fit an illustrative threshold on the same data."""
+    result = rank_items(load_items() if items is None else items)
+    y, hall_score = result["y"], result["hall_score"]
+    threshold = (hall_score[y == 1].mean() + hall_score[y == 0].mean()) / 2
+    result["threshold"] = float(threshold)
+    result["accuracy"] = float(((hall_score >= threshold) == y).mean())
+    return result
 
 
 def save_figure(r: dict, path: Path = FIGURE) -> Path:
@@ -90,6 +126,24 @@ def save_figure(r: dict, path: Path = FIGURE) -> Path:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Evaluate the hallucination detectors.")
+    parser.add_argument("--wikibio", type=Path, metavar="DATASET_JSON",
+                        help="rank passages in the released SelfCheckGPT v3 JSON")
+    args = parser.parse_args()
+    if args.wikibio is not None:
+        try:
+            items = wikibio_items(json.loads(args.wikibio.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as error:
+            parser.error(f"could not read {args.wikibio}: {error}")
+        inaccurate = sum(item["label"] == "hallucinated" for item in items)
+        print(f"SelfCheckGPT WikiBio: {len(items)} passages, {inaccurate} with inaccuracies, "
+              f"{len(items) - inaccurate} fully accurate.", flush=True)
+        result = rank_items(items)
+        print(f"(1 - consistency) ROC AUC: {result['auc_consistency']:.3f}")
+        print(f"semantic entropy  ROC AUC: {result['auc_entropy']:.3f}")
+        print(f"constant score    ROC AUC: {result['auc_constant']:.3f}")
+        return
+
     items = load_items()
     n_hall = sum(it["label"] == "hallucinated" for it in items)
     print(f"{len(items)} items: {n_hall} hallucinated, {len(items) - n_hall} grounded\n")

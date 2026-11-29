@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://mqfarooqi1.github.io/llm-hallucination-detection/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="llm-hallucination-detection">
-<meta property="og:description" content="Ask a model the same question four times: answers that agree are grounded, answers that diverge are made up. Two detectors, AUC 0.90 and 0.93, and an LLM judge.">
+<meta property="og:description" content="How well does disagreement between model outputs predict inaccuracies? Two detectors evaluated on hand-written examples and 238 annotated GPT-3 biographies.">
 <meta property="og:url" content="https://mqfarooqi1.github.io/llm-hallucination-detection/">
 <meta property="og:image" content="https://mqfarooqi1.github.io/llm-hallucination-detection/og.png">
 <meta property="og:image:width" content="1200">
@@ -31,6 +31,7 @@
     <div class="nav-links">
       <a href="#result">Result</a>
       <a href="#detection">Detection</a>
+      <a href="#wikibio">WikiBio</a>
       <a href="#judge">Judge</a>
       <a href="#caveat">Caveat</a>
       <a href="#run">Run</a>
@@ -68,9 +69,8 @@
 <section id="result">
   <h2>Ask the same question four times</h2>
   <p>
-    A model that knows the answer gives the same one when you ask again. A model that is
-    improvising gives different specifics each time. Four sampled answers to two questions from
-    the dataset, with the specific each answer commits to marked:
+    Repeated answers can reveal where a model gives conflicting details. These hand-written
+    examples show four answers to each question, with the key detail highlighted.
   </p>
   <div class="exhibit answers">
     <figure class="sample" data-test-sample="grounded">
@@ -113,7 +113,7 @@
     <li><strong>Semantic entropy</strong>: group the samples by meaning, then take the entropy
       over the group sizes. Zero means one answer; higher means several.</li>
   </ul>
-  <p>On the dataset, how well each score separates grounded questions from made-up ones:</p>
+  <p>These scores measure how well each detector separates the hand-written examples.</p>
   <table class="num">
     <thead><tr><th>Score</th><th>AUC</th></tr></thead>
     <tbody>
@@ -121,7 +121,7 @@
       <tr><td>Semantic entropy</td><td>0.93</td></tr>
     </tbody>
   </table>
-  <p>At the midpoint threshold, 92% of the questions are classified correctly.</p>
+  <p>The midpoint threshold classifies 92% of the same examples correctly.</p>
   <figure>
     <img src="figures/scores.png" width="1416" height="565" loading="lazy"
          alt="Two histograms of scores for grounded and made-up questions. The two groups mostly separate, with some overlap in the middle.">
@@ -138,6 +138,29 @@
       and consistently wrong passes straight through: the blind spot of every sampling-based
       method.</li>
   </ul>
+</section>
+
+<section id="wikibio">
+  <h2>SelfCheckGPT WikiBio benchmark</h2>
+  <p>
+    The detectors score how much 20 sampled GPT-3 biographies about the same person
+    differ. Human sentence annotations supply the label for a separate main biography.
+    A main biography counts as inaccurate if it contains any sentence marked minor or
+    major inaccurate.
+  </p>
+  <table class="num">
+    <thead><tr><th>Score</th><th>Passage-level ROC AUC</th></tr></thead>
+    <tbody>
+      <tr><td>1 &minus; consistency</td><td>0.825</td></tr>
+      <tr><td>Semantic entropy</td><td>0.793</td></tr>
+      <tr><td>Constant score</td><td>0.500</td></tr>
+    </tbody>
+  </table>
+  <p>
+    Of the 238 main biographies, 226 contain inaccuracies and 12 are fully accurate.
+    A few of those accurate biographies can have a large effect on the ranking score.
+    <a href="https://github.com/mqfarooqi1/llm-hallucination-detection#real-model-outputs-selfcheckgpt-wikibio">Dataset, evaluation details and command</a>.
+  </p>
 </section>
 
 <section id="judge">
@@ -166,11 +189,9 @@
   <h2>The honest caveat</h2>
   <div class="note">
     <p>
-      The dataset is hand-written: grounded questions have answers that agree, and made-up ones
-      have answers that disagree on specifics. A good score here mostly confirms that the
-      detectors compute what they were meant to. It is not evidence that they catch real model
-      hallucinations; that needs real sampled outputs with human labels, which is the first item
-      under future scope.
+      The hand-written examples check that the detectors recognise agreement and disagreement.
+      The WikiBio benchmark measures how well those signals rank GPT-3 biographies on this
+      dataset. How well the scores transfer to other models and tasks remains an open question.
     </p>
   </div>
 </section>
@@ -187,7 +208,7 @@ python judge.py         # optional: needs Anthropic credentials</code></pre>
     neither, it prints what it would check.
   </p>
   <p>
-    The tests re-run the numbers above with the real model on Linux, Windows and macOS, and
+    The tests re-run the toy results with the embedding model on Linux, Windows and macOS, and
     check this page against the README and the dataset.
   </p>
   <pre><code>pip install -r requirements-dev.txt
@@ -197,9 +218,6 @@ pytest</code></pre>
 <section id="future">
   <h2>Future scope</h2>
   <ul>
-    <li><strong>Test on real model output:</strong> answers sampled from a model, on
-      <a href="https://github.com/sylinrl/TruthfulQA">TruthfulQA</a> or a RAG system's logs,
-      with human labels.</li>
     <li><strong>Proper semantic entropy</strong>, grouping samples with a small NLI model instead
       of the 0.8 threshold.</li>
     <li><strong>Catch contradicting numbers</strong> by pulling out numbers, dates and names and
