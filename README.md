@@ -1,7 +1,7 @@
 # llm-hallucination-detection
 
 [![CI](https://github.com/mqfarooqi1/llm-hallucination-detection/actions/workflows/ci.yml/badge.svg)](https://github.com/mqfarooqi1/llm-hallucination-detection/actions/workflows/ci.yml)
-![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue.svg)
 ![MIT licence](https://img.shields.io/badge/License-MIT-blue.svg)
 
 A weekend poke at two practical questions about LLM outputs: *can you tell when a
@@ -98,7 +98,7 @@ check.
 
 ## Running it
 
-Python 3.11 or later.
+Python 3.11 to 3.14. Python 3.15 is waiting on ONNX Runtime; see Future scope.
 
 ```bash
 pip install -r requirements.txt
@@ -129,15 +129,26 @@ macOS. The judge's tests drive the real Anthropic SDK against scripted
 responses, so they check the request it sends and its handling of refusals and
 truncated answers without a key or any cost.
 
-## What I'd do next if this were more than a weekend
+## Future scope
 
-- Run the detectors on real sampled outputs (TruthfulQA / a RAG log) with human
-  labels, and report AUC on *that* instead of the toy set.
-- Swap the embedding-threshold clustering for a small NLI model (proper semantic
-  entropy).
-- Add a token-logprob / perplexity signal where logprobs are available, and see if
-  it adds anything over consistency.
-- Calibrate the LLM judge against human faithfulness ratings and measure agreement.
+- **Test on real model output.** Run the detectors on answers actually sampled
+  from a model, on [TruthfulQA](https://github.com/sylinrl/TruthfulQA) or a RAG
+  system's logs, with human labels, and report AUC on *that* instead of the
+  hand-written set.
+- **Proper semantic entropy.** Cluster the samples by bidirectional NLI
+  entailment with a small NLI model, instead of the 0.8 embedding-similarity
+  threshold.
+- **Catch contradicting numbers.** Answers like "about 1,200" and "around 2,800"
+  embed as fairly similar, which is where the two score distributions overlap.
+  Pulling out numbers, dates and names and comparing them directly would target
+  that failure.
+- **Add a log-probability signal** where a model exposes token probabilities, and
+  see whether it adds anything over consistency.
+- **Validate the judge.** Calibrate it against human faithfulness ratings, measure
+  how often it agrees with itself across repeated runs, and check the
+  unsupported claims it lists against claims a person marked.
+- **Python 3.15.** Add it to CI once ONNX Runtime, which the embedding model runs
+  on, publishes wheels for it. As of November 2026 it hasn't.
 
 ---
 
