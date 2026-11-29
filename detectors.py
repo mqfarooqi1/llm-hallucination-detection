@@ -43,9 +43,12 @@ def consistency_score(samples: list[str]) -> float:
     """Mean pairwise cosine similarity across samples (1.0 = identical meaning)."""
     if len(samples) < 2:
         return 1.0
-    v = _embed(samples)
+    return _consistency(_embed(samples))
+
+
+def _consistency(v: np.ndarray) -> float:
     sims = v @ v.T
-    iu = np.triu_indices(len(samples), k=1)        # upper triangle, no diagonal
+    iu = np.triu_indices(len(v), k=1)              # upper triangle, no diagonal
     return float(sims[iu].mean())
 
 
@@ -53,9 +56,12 @@ def semantic_entropy(samples: list[str], sim_threshold: float = 0.8) -> float:
     """Cluster samples greedily by similarity, return entropy over cluster sizes."""
     if len(samples) < 2:
         return 0.0
-    v = _embed(samples)
+    return _entropy(_embed(samples), sim_threshold)
+
+
+def _entropy(v: np.ndarray, sim_threshold: float) -> float:
     clusters: list[list[int]] = []
-    for i in range(len(samples)):
+    for i in range(len(v)):
         placed = False
         for c in clusters:
             if float(v[i] @ v[c[0]]) >= sim_threshold:   # compare to cluster seed
@@ -67,6 +73,14 @@ def semantic_entropy(samples: list[str], sim_threshold: float = 0.8) -> float:
     sizes = np.array([len(c) for c in clusters], dtype=float)
     p = sizes / sizes.sum()
     return float(-(p * np.log(p)).sum())
+
+
+def sample_scores(samples: list[str], sim_threshold: float = 0.8) -> tuple[float, float]:
+    """Return consistency and entropy from a single embedding pass."""
+    if len(samples) < 2:
+        return 1.0, 0.0
+    v = _embed(samples)
+    return _consistency(v), _entropy(v, sim_threshold)
 
 
 def hallucination_score(samples: list[str]) -> float:

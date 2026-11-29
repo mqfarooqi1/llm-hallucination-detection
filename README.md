@@ -9,8 +9,8 @@
 A weekend poke at two practical questions about LLM outputs: *can you tell when a
 model is making something up*, and *can you check whether an answer is actually
 supported by the source it was given*. Neither is solved here — this is me
-implementing the standard approaches end to end, on a tiny dataset, to get a feel
-for how they behave and where they break.
+implementing the standard approaches end to end to get a feel for how they behave
+and where they break.
 
 Two angles, because they cover different situations:
 
@@ -27,7 +27,7 @@ Two angles, because they cover different situations:
 | File | What it does | Needs an API key? |
 |---|---|---|
 | `detectors.py` | consistency score + semantic entropy from repeated samples | no |
-| `evaluate.py` | runs the detectors on the toy set, reports AUC, saves a figure | no |
+| `evaluate.py` | reports AUC and saves a toy-set figure, with an opt-in WikiBio benchmark | no |
 | `judge.py` | asks Claude whether an answer is supported by its context | yes |
 | `data/samples.json` | small hand-written labelled dataset | — |
 | `embeddings.py` | the sentence-embedding model the detectors use | no |
@@ -39,9 +39,8 @@ hallucinated (mostly made-up / unanswerable) questions have answers that disagre
 on specifics. Because I wrote the samples to be consistent or divergent, a good
 score here mostly confirms the detectors **compute what I intended** and cleanly
 separate consistent from divergent answer sets. It is **not** evidence they catch
-real model hallucinations. For that you'd run them on actual sampled outputs from
-a model on something like TruthfulQA, with human labels. Think of this as the
-scaffolding and a sanity check, not a result.
+real model hallucinations. The separate WikiBio benchmark below uses sampled
+GPT-3 outputs and human labels.
 
 ## Reference-free detection
 
@@ -77,6 +76,40 @@ Two limitations worth being clear about:
 - This only finds hallucinations that surface as **inconsistency**. A model that's
   confidently and *consistently* wrong passes straight through. That's the main
   blind spot of every sampling-based method.
+
+### Real model outputs: SelfCheckGPT WikiBio
+
+Download the authors' [v3 JSON](https://drive.google.com/file/d/1AyQ7u9nYlZgUZLm5JBDx6cFFWB__EsNv/view?usp=share_link)
+and pass its local path to the evaluator. The default run uses the bundled toy data.
+
+```bash
+python evaluate.py --wikibio dataset_v3.json
+```
+
+Each of the 238 biographies has a main GPT-3 (`text-davinci-003`) generation
+with human sentence annotations and 20 passages sampled from the same prompt
+at temperature 1.0. The two detectors score the 20 alternatives. The target
+is whether the main generation contains any sentence marked minor or major
+inaccurate. The command reports passage-level ROC AUC without fitting a
+classification threshold. This tests whether variation across samples predicts
+errors in the main passage. The SelfCheckGPT paper reports precision-recall AUC
+for sentence detection and correlation with mean annotation severity for passage
+ranking.
+
+Dataset by Potsawee Manakul, Adian Liusie, and Mark J. F. Gales. The
+[dataset card](https://huggingface.co/datasets/potsawee/wiki_bio_gpt3_hallucination)
+lists the data under CC BY-SA 3.0. See the
+[SelfCheckGPT paper](https://aclanthology.org/2023.emnlp-main.557/) for collection
+and annotation details.
+
+On the released v3 data, `1 - consistency` scored **0.825 ROC AUC** and
+semantic entropy scored **0.793**, against **0.500** for a constant score.
+The positive class accounts for 226 of 238 passages (95%), leaving only 12
+fully accurate examples. A few of those biographies can have a large effect on
+the ranking score. The evaluation covers one model and one type of task.
+
+SHA-256 of the JSON used:
+`9fea0263501d74b192b6f75dae5c25a67db7938e096df4aab18c65c42e83189c`.
 
 ## Reference-based faithfulness (LLM-as-judge)
 
@@ -133,10 +166,6 @@ truncated answers without a key or any cost.
 
 ## Future scope
 
-- **Test on real model output.** Run the detectors on answers actually sampled
-  from a model, on [TruthfulQA](https://github.com/sylinrl/TruthfulQA) or a RAG
-  system's logs, with human labels, and report AUC on *that* instead of the
-  hand-written set.
 - **Proper semantic entropy.** Cluster the samples by bidirectional NLI
   entailment with a small NLI model, instead of the 0.8 embedding-similarity
   threshold.
