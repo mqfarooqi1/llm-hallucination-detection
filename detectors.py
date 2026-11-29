@@ -31,21 +31,12 @@ Caveats I'd want a reader to keep in mind:
 from __future__ import annotations
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
-_model: SentenceTransformer | None = None
-
-
-def _embedder() -> SentenceTransformer:
-    global _model
-    if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
-    return _model
+from embeddings import embed
 
 
 def _embed(samples: list[str]) -> np.ndarray:
-    return _embedder().encode(samples, convert_to_numpy=True,
-                              normalize_embeddings=True)
+    return embed(samples)
 
 
 def consistency_score(samples: list[str]) -> float:

@@ -1,5 +1,9 @@
 # llm-hallucination-detection
 
+[![CI](https://github.com/mqfarooqi1/llm-hallucination-detection/actions/workflows/ci.yml/badge.svg)](https://github.com/mqfarooqi1/llm-hallucination-detection/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+![MIT licence](https://img.shields.io/badge/License-MIT-blue.svg)
+
 A weekend poke at two practical questions about LLM outputs: *can you tell when a
 model is making something up*, and *can you check whether an answer is actually
 supported by the source it was given*. Neither is solved here — this is me
@@ -24,6 +28,7 @@ Two angles, because they cover different situations:
 | `evaluate.py` | runs the detectors on the toy set, reports AUC, saves a figure | no |
 | `judge.py` | asks Claude whether an answer is supported by its context | yes |
 | `data/samples.json` | small hand-written labelled dataset | — |
+| `embeddings.py` | the sentence-embedding model the detectors use | no |
 
 ## The honest caveat, up front
 
@@ -81,10 +86,19 @@ output keeps the verdict to a fixed set instead of free text.
 
 Standard caveats for LLM-as-judge: the judge is a model and can be wrong; it tends
 to favour longer, more confident answers; and you should calibrate it against
-human ratings on a sample before trusting it for anything that matters. It needs
-`ANTHROPIC_API_KEY`; without one the script just prints what it would check.
+human ratings on a sample before trusting it for anything that matters.
+
+It uses Claude Opus 5.5 with adaptive thinking, and leaves room for both: the
+token limit is 16,000, because thinking counts against it, and an earlier limit
+of 1,500 could be used up by reasoning before the verdict was written. If the
+model declines or is cut off, `judge()` raises `JudgeError` rather than quietly
+returning nothing. It needs Anthropic credentials - `ANTHROPIC_API_KEY`, or a
+profile from `ant auth login`; without them the script prints what it would
+check.
 
 ## Running it
+
+Python 3.11 or later.
 
 ```bash
 pip install -r requirements.txt
@@ -96,11 +110,24 @@ export ANTHROPIC_API_KEY=...        # PowerShell: $env:ANTHROPIC_API_KEY="..."
 python judge.py
 ```
 
-First run downloads the ~90 MB embedding model; after that the offline parts run
-without a network.
+First run downloads the all-MiniLM-L6-v2 embedding model (about 90 MB, once);
+after that the offline parts run without a network. It runs through
+[fastembed](https://github.com/qdrant/fastembed) on ONNX Runtime, so there is no
+PyTorch to install; the vectors are the same as sentence-transformers gives.
 
-Requirements: Python 3.9+, numpy, scikit-learn, matplotlib, sentence-transformers,
-and (for the judge) anthropic + pydantic.
+### Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest                      # everything
+pytest -m "not model"       # skip the ones that load the embedding model
+```
+
+The tests marked `model` re-run the numbers above - both AUCs, the 92%, the
+closest calls - with the real model, and CI runs them on Linux, Windows and
+macOS. The judge's tests drive the real Anthropic SDK against scripted
+responses, so they check the request it sends and its handling of refusals and
+truncated answers without a key or any cost.
 
 ## What I'd do next if this were more than a weekend
 
